@@ -49,6 +49,20 @@ function detectTriggerType(attempt: SubmitWorkflowAttempt | undefined): TriggerT
 	return allUntestable ? 'trigger_only' : 'manual_or_testable';
 }
 
+interface BuildWorkflowResult {
+	success: boolean;
+	workflowId?: string;
+}
+
+function isBuildWorkflowResult(value: unknown): value is BuildWorkflowResult {
+	return (
+		value !== null &&
+		typeof value === 'object' &&
+		'success' in value &&
+		typeof value.success === 'boolean'
+	);
+}
+
 function buildOutcome(
 	workItemId: string,
 	taskId: string,
@@ -391,6 +405,10 @@ export function createBuildWorkflowAgentTool(context: OrchestrationContext) {
 						}
 
 						// Tool mode (no sandbox) — original approach
+						// Track the last successful build-workflow result from the stream
+						// so we can construct a structured outcome with the workflow ID
+						let lastBuildWorkflowId: string | undefined;
+
 						const subAgent = new Agent({
 							id: subAgentId,
 							name: 'Workflow Builder Agent',
@@ -440,10 +458,29 @@ export function createBuildWorkflowAgentTool(context: OrchestrationContext) {
 							abortSignal: signal,
 							waitForConfirmation: context.waitForConfirmation,
 							drainCorrections,
+							onToolResult: (toolName, result) => {
+								if (toolName === 'build-workflow' && isBuildWorkflowResult(result)) {
+									lastBuildWorkflowId = result.workflowId;
+								}
+							},
 						});
 
 						const toolFinalText = await hitlResult.text;
-						// Tool mode has no submit tracking — return text only
+
+						// Build a structured outcome so the orchestrator gets the
+						// workflow ID via actionToGuidance()
+						if (lastBuildWorkflowId) {
+							const attempt: SubmitWorkflowAttempt = {
+								filePath: 'tool-mode',
+								success: true,
+								workflowId: lastBuildWorkflowId,
+								sourceHash: '',
+							};
+							return {
+								text: toolFinalText,
+								outcome: buildOutcome(workItemId, taskId, attempt, toolFinalText),
+							};
+						}
 						return { text: toolFinalText };
 					} finally {
 						await builderWs?.cleanup();
