@@ -19,6 +19,8 @@ import InstanceAiDebugPanel from './components/InstanceAiDebugPanel.vue';
 import InstanceAiArtifactsPanel from './components/InstanceAiArtifactsPanel.vue';
 import InstanceAiStatusBar from './components/InstanceAiStatusBar.vue';
 import InstanceAiConfirmationPanel from './components/InstanceAiConfirmationPanel.vue';
+import CreditWarningBanner from '@/features/ai/assistant/components/Agent/CreditWarningBanner.vue';
+import { usePageRedirectionHelper } from '@/app/composables/usePageRedirectionHelper';
 import InstanceAiWorkflowPreview from './components/InstanceAiWorkflowPreview.vue';
 import InstanceAiDataTablePreview from './components/InstanceAiDataTablePreview.vue';
 
@@ -27,6 +29,7 @@ const settingsStore = useInstanceAiSettingsStore();
 const i18n = useI18n();
 const route = useRoute();
 const documentTitle = useDocumentTitle();
+const { goToUpgrade } = usePageRedirectionHelper();
 
 documentTitle.set('n8n Agent');
 
@@ -50,9 +53,26 @@ const preview = useCanvasPreview({ store, route });
 provide('openWorkflowPreview', preview.openWorkflowPreview);
 provide('openDataTablePreview', preview.openDataTablePreview);
 
+// --- Credit warning banner ---
+const creditBannerDismissed = ref(false);
+watch(
+	() => store.isLowCredits,
+	(isLow, wasLow) => {
+		// Only reset dismissal when transitioning INTO low-credits state
+		// (e.g. from >10% to <=10%). Subsequent push updates within the
+		// low-credits zone should not re-show a dismissed banner.
+		if (isLow && !wasLow) {
+			creditBannerDismissed.value = false;
+		}
+	},
+);
+const showCreditBanner = computed(() => store.isLowCredits && !creditBannerDismissed.value);
+
 // Load persisted threads from Mastra storage on mount
 onMounted(() => {
 	void store.loadThreads();
+	void store.fetchCredits();
+	store.startCreditsPushListener();
 
 	// Auto-connect local gateway if enabled
 	void settingsStore
@@ -204,6 +224,7 @@ onUnmounted(() => {
 	contentResizeObserver?.disconnect();
 	resizeObserver?.disconnect();
 	store.closeSSE();
+	store.stopCreditsPushListener();
 	settingsStore.stopDaemonProbing();
 	settingsStore.stopGatewayPolling();
 	settingsStore.stopGatewayPushListener();
@@ -388,6 +409,13 @@ function handleStop() {
 						<!-- Floating input -->
 						<div ref="inputContainer" :class="$style.inputContainer">
 							<div :class="$style.inputConstraint">
+								<CreditWarningBanner
+									v-if="showCreditBanner"
+									:credits-remaining="store.creditsRemaining"
+									:credits-quota="store.creditsQuota"
+									@upgrade-click="goToUpgrade('instance-ai', 'upgrade-instance-ai')"
+									@dismiss="creditBannerDismissed = true"
+								/>
 								<InstanceAiStatusBar />
 								<InstanceAiInput
 									:is-streaming="store.isStreaming"

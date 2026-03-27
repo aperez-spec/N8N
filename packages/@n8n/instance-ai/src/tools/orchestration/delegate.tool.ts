@@ -256,7 +256,7 @@ export function createDelegateTool(context: OrchestrationContext) {
 					memory,
 				});
 
-				registerWithMastra(subAgentId, subAgent, context.storage);
+				registerWithMastra(subAgentId, subAgent, context.storage, context.tracingConfig);
 
 				const briefingMessage = await buildDelegateBriefing(
 					context,

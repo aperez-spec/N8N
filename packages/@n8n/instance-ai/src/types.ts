@@ -673,7 +673,17 @@ export interface InstanceAiMemoryConfig {
 // ── Model configuration ─────────────────────────────────────────────────────
 
 /** Model identifier: plain string for built-in providers, or object for OpenAI-compatible endpoints. */
-export type ModelConfig = string | { id: `${string}/${string}`; url: string; apiKey?: string };
+export type ModelConfig =
+	| string
+	| { id: `${string}/${string}`; url: string; apiKey?: string; headers?: Record<string, string> };
+
+/** Configuration for routing requests through an AI service proxy (LangSmith tracing, Brave Search, etc.). */
+export interface ServiceProxyConfig {
+	/** Proxy endpoint, e.g. '{baseUrl}/langsmith' or '{baseUrl}/brave-search' */
+	apiUrl: string;
+	/** Auth headers to include in proxied requests */
+	headers: Record<string, string>;
+}
 
 // ── Background task spawning ─────────────────────────────────────────────────
 
@@ -772,6 +782,8 @@ export interface OrchestrationContext {
 	) => 'queued' | 'task-completed' | 'task-not-found';
 	/** Shared workflow-task state service for build / verify / credential-finalize flows */
 	workflowTaskService?: WorkflowTaskService;
+	/** When provided, LangSmith traces are routed through a proxy instead of direct */
+	tracingConfig?: ServiceProxyConfig;
 }
 
 // ── Agent factory options ────────────────────────────────────────────────────
@@ -788,6 +800,8 @@ export interface CreateInstanceAgentOptions {
 	workspace?: Workspace;
 	/** When true, all tools are loaded eagerly (no ToolSearchProcessor). Workaround for Mastra bug where toModelOutput is not called for deferred tools. */
 	disableDeferredTools?: boolean;
+	/** When provided, LangSmith traces are routed through a proxy instead of direct. */
+	tracingConfig?: ServiceProxyConfig;
 	/** IANA time zone for the current user (e.g. "Europe/Helsinki"). Falls back to instance default. */
 	timeZone?: string;
 }
