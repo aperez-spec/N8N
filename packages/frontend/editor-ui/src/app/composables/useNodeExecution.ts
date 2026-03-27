@@ -31,8 +31,6 @@ import {
 import { needsAgentInput } from '@/app/utils/nodes/nodeTransforms';
 import { generateCodeForAiTransform } from '@/features/ndv/parameters/utils/buttonParameter.utils';
 
-import { nodeViewEventBus } from '@/app/event-bus';
-
 import {
 	WEBHOOK_NODE_TYPE,
 	MANUAL_TRIGGER_NODE_TYPE,
@@ -352,14 +350,6 @@ export function useNodeExecution(
 			if (!success) return 'cancelled';
 		}
 
-		// Chat nodes
-		if (isChatNode.value || (isChatChild.value && ndvStore.isInputPanelEmpty)) {
-			ndvStore.unsetActiveNodeName();
-			workflowsStore.chatPartialExecutionDestinationNode = nodeName;
-			nodeViewEventBus.emit('openChat');
-			return 'opened-chat';
-		}
-
 		// Stop webhook listening
 		if (isListening.value) {
 			await stopWaitingForWebhook();
@@ -412,6 +402,12 @@ export function useNodeExecution(
 
 			telemetry.track('User clicked execute node button', telemetryPayload);
 			await externalHooks.run('nodeExecuteButton.onClick', telemetryPayload);
+
+			// Close NDV before running workflow if chat will open,
+			// otherwise the NDV blocks the chat panel
+			if (isChatNode.value || (isChatChild.value && ndvStore.isInputPanelEmpty)) {
+				ndvStore.unsetActiveNodeName();
+			}
 
 			await runWorkflow({
 				destinationNode: { nodeName, mode: toValue(executionMode) },
