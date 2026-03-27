@@ -1,13 +1,14 @@
-import type { InstanceSettings } from 'n8n-core';
+/* eslint-disable @typescript-eslint/unbound-method -- jest-mock-extended proxies */
 import type { CommunityNodeType } from '@n8n/api-types';
 import { mock } from 'jest-mock-extended';
 
-import { CommunityPackagesController } from '@/modules/community-packages/community-packages.controller';
+import type { EventService } from '@/events/event.service';
+import type { Push } from '@/push';
 import type { NodeRequest } from '@/requests';
 
-import type { EventService } from '../../../events/event.service';
-import type { Push } from '../../../push';
 import type { CommunityNodeTypesService } from '../community-node-types.service';
+import { CommunityPackagesController } from '../community-packages.controller';
+import { CommunityPackagesLifecycleService } from '../community-packages.lifecycle.service';
 import type { CommunityPackagesService } from '../community-packages.service';
 import type { InstalledPackages } from '../installed-packages.entity';
 
@@ -16,16 +17,19 @@ describe('CommunityPackagesController', () => {
 	const communityPackagesService = mock<CommunityPackagesService>();
 	const eventService = mock<EventService>();
 	const communityNodeTypesService = mock<CommunityNodeTypesService>();
-	const instanceSettings = mock<InstanceSettings>();
-	(instanceSettings as any).nodesDownloadDir = '/tmp/n8n-nodes-download';
+	const instanceSettings = mock<{ nodesDownloadDir: string }>({
+		nodesDownloadDir: '/tmp/n8n-nodes-download',
+	});
 
-	const controller = new CommunityPackagesController(
+	const lifecycle = new CommunityPackagesLifecycleService(
 		push,
 		communityPackagesService,
 		eventService,
 		communityNodeTypesService,
-		instanceSettings,
+		instanceSettings as never,
 	);
+
+	const controller = new CommunityPackagesController(lifecycle);
 
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -124,6 +128,11 @@ describe('CommunityPackagesController', () => {
 
 			communityPackagesService.findInstalledPackage.mockResolvedValue(previouslyInstalledPackage);
 			communityPackagesService.updatePackage.mockResolvedValue(newInstalledPackage);
+			communityPackagesService.parseNpmPackageName.mockReturnValue({
+				rawString: 'n8n-nodes-test',
+				packageName: 'n8n-nodes-test',
+				version: undefined,
+			});
 
 			const result = await controller.updatePackage(req);
 
